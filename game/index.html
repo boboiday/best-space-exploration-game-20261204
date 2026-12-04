@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Starlight Salvage — a space exploration game</title>
+<style>
+  :root {
+    --navy: #0a1226;
+    --panel: rgba(8, 14, 30, 0.82);
+    --amber: #ffb347;
+    --gold: #ffd166;
+    --cyan: #7ee0ff;
+    --ink: #dfe9f5;
+    --muted: #8fa8c8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #050914; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  #game { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+
+  .panel {
+    position: absolute;
+    background: var(--panel);
+    border: 1px solid rgba(143, 168, 200, 0.35);
+    border-radius: 8px;
+    padding: 10px 12px;
+    backdrop-filter: blur(2px);
+  }
+  .label { font-size: 10px; letter-spacing: 0.14em; color: var(--muted); text-transform: uppercase; }
+
+  /* Top-left: fuel + credits + cargo */
+  #status { top: 12px; left: 12px; width: 260px; }
+  #status .row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  #fuel-text { font-size: 12px; font-weight: 700; color: var(--ink); }
+  #fuel-bar { height: 10px; border: 1px solid rgba(143, 168, 200, 0.5); border-radius: 5px; overflow: hidden; background: rgba(255,255,255,0.06); }
+  #fuel-fill { height: 100%; width: 100%; background: #7ee0a8; transition: width 0.2s linear; }
+  #credits { font-size: 20px; font-weight: 800; color: var(--gold); margin-top: 8px; }
+  #cargo { font-size: 12px; color: var(--cyan); margin-top: 2px; }
+
+  /* Top-center: clock + sector */
+  #clockbox { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 170px; }
+  #clock { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); }
+  #clock.urgent { color: #ff6b5e; }
+  #sector-name { font-size: 12px; color: var(--amber); letter-spacing: 0.1em; }
+
+  /* Top-right: minimap */
+  #mapbox { top: 12px; right: 12px; padding: 6px; }
+  #minimap { display: block; width: 208px; height: 152px; }
+  #mapbox .label { display: block; margin-bottom: 4px; }
+
+  /* Bottom-left: mission log */
+  #logbox { left: 12px; bottom: 12px; width: 380px; max-width: 42vw; }
+  #log-list { list-style: none; margin-top: 6px; font-size: 12.5px; line-height: 1.5; }
+  #log-list li { padding: 1px 0; }
+  .log-time { color: var(--amber); font-variant-numeric: tabular-nums; margin-right: 6px; }
+
+  /* Bottom-center: scan result */
+  #scan-panel {
+    left: 50%; bottom: 12px; transform: translateX(-50%) translateY(8px);
+    width: 420px; max-width: 46vw; opacity: 0; pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    border-color: rgba(126, 224, 255, 0.55);
+  }
+  #scan-panel.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #scan-title { font-size: 16px; font-weight: 800; color: var(--cyan); }
+  #scan-body { font-size: 13px; line-height: 1.5; margin-top: 4px; color: var(--ink); }
+  #scan-body b { color: var(--gold); }
+
+  /* Center banner for discoveries */
+  #banner {
+    top: 22%; left: 50%; transform: translateX(-50%) scale(0.96);
+    text-align: center; background: transparent; border: none;
+    opacity: 0; pointer-events: none; transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  #banner.show { opacity: 1; transform: translateX(-50%) scale(1); }
+  .banner-title { font-size: 30px; font-weight: 900; letter-spacing: 0.06em; color: var(--gold); text-shadow: 0 2px 18px rgba(0,0,0,0.8); }
+  .banner-sub { font-size: 15px; color: var(--ink); text-shadow: 0 1px 8px rgba(0,0,0,0.8); margin-top: 4px; }
+
+  /* Bottom-right: controls hint / end screen */
+  #hint { right: 12px; bottom: 12px; width: 250px; font-size: 12px; line-height: 1.7; color: var(--muted); }
+  #hint b { color: var(--ink); }
+  #hint.show { border-color: rgba(255, 209, 102, 0.6); }
+  .end-title { font-size: 20px; font-weight: 900; color: var(--gold); margin-bottom: 6px; }
+  .end-restart { margin-top: 10px; color: var(--amber); font-weight: 700; }
+
+  #mute { position: absolute; right: 12px; top: 186px; background: var(--panel); border: 1px solid rgba(143,168,200,0.35); color: var(--muted); border-radius: 6px; padding: 4px 10px; font-size: 11px; cursor: pointer; }
+  #mute:hover { color: var(--ink); }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="800"></canvas>
+
+<div id="status" class="panel">
+  <div class="row"><span class="label">Survey Skiff · Kestrel-9</span><span id="fuel-text">FUEL 100%</span></div>
+  <div id="fuel-bar"><div id="fuel-fill"></div></div>
+  <div id="credits">⧫ 0 CR</div>
+  <div id="cargo">Xenocrystals 0 · Helium-3 0 · Salvage 0</div>
+</div>
+
+<div id="clockbox" class="panel">
+  <div class="label">Mission Clock</div>
+  <div id="clock">10:00</div>
+  <div id="sector-name">Kestrel Reach</div>
+</div>
+
+<div id="mapbox" class="panel">
+  <span class="label">Sector Chart</span>
+  <canvas id="minimap" width="208" height="152"></canvas>
+</div>
+
+<div id="logbox" class="panel">
+  <span class="label">Mission Log</span>
+  <ul id="log-list"></ul>
+</div>
+
+<div id="scan-panel" class="panel">
+  <div id="scan-title">—</div>
+  <div id="scan-body">—</div>
+</div>
+
+<div id="banner"></div>
+
+<div id="hint" class="panel">
+  <b>W A / ↑</b> thrust &amp; steer · <b>Space</b> brake<br>
+  <b>E</b> or <b>click a site</b> to scan · <b>click empty space</b> autopilot<br>
+  Hold still near a site to harvest · <b>F</b> sell cargo at a station<br>
+  <b>R</b> restart · <b>M</b> mute
+</div>
+
+<button id="mute" type="button">SOUND: ON</button>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
